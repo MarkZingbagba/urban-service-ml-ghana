@@ -1,0 +1,21 @@
+# Requirements for urban_service_ml_v2_medium_tds_clean.ipynb
+# Kernel: Python 3.12 (notebook metadata: guo_statsbank, 3.12.10)
+# Version ranges are proposed (the notebook does not record versions); pin exact
+# versions with `pip freeze` once the notebook runs cleanly in your environment.
+
+numpy>=1.26,<3
+pandas>=2.1,<3
+scipy>=1.11
+scikit-learn>=1.4,<1.8
+statsmodels>=0.14
+xgboost>=2.0
+lightgbm>=4.3
+shap>=0.45
+econml>=0.15.1
+matplotlib>=3.8
+seaborn>=0.13
+psutil>=5.9
+
+# Jupyter runtime
+ipykernel>=6.29
+jupyter>=1.0
