@@ -165,14 +165,14 @@ All nine figures are saved automatically to `results/figures/` when you run the 
 | File | Article Figure |
 |---|---|
 | `01_target_distributions.png` | Figure 1 — CSDI and CSSI distributions |
-| `02_cssi_csdi_relationship.png` | Figure 1 — Segregation vs. service delivery scatter |
+| `02_cssi_csdi_relationship.png` | Figure 2 — Segregation vs. service delivery scatter |
 | `03_correlation_heatmap.png` | Figure 3 — Key variable correlations |
-| `04_service_domain_profiles.png` | Figure 2 — Service delivery domain profiles |
-| `05_model_comparison.png` | Figure 4 — Standard CV and spatial CV comparison |
+| `04_service_domain_profiles.png` | Figure 4 — Service delivery domain profiles |
+| `05_model_comparison.png` | Figure 5 — Standard CV and spatial CV comparison |
 | `06_shap_summary.png` | Figure 6 — SHAP feature importance |
 | `07_shap_cssi_dependence.png` | Figure 7 — SHAP dependence plot (CSSI) |
-| `08_progressive_specifications.png` | Figure 5 — Progressive specifications OLS vs ML |
-| `09_dml_comparison.png` | Figure 8 — DML causal estimates |
+| `08_progressive_specifications.png` | Figure 8 — Progressive specifications OLS vs ML |
+| `09_dml_comparison.png` | Figure 9 — DML causal estimates |
 
 ---
 
@@ -183,9 +183,6 @@ If you use this code or methodology in your own work, please cite:
 **Article:**
 > Zingbagba, M. (2026). *From Econometrics to Machine Learning: Predicting Urban Service Delivery Across Ghana's 260 Districts.* Towards Data Science, Medium.
 
-**Companion academic paper (spatial segregation and service delivery):**
-> Zingbagba, M. & Ayitio, J. (forthcoming). *Spatial Segregation and Urban Service Delivery in Ghana: Evidence from Double/Debiased Machine Learning.* World Development. *(under review)*
-
 **Data:**
 > Ghana Statistical Service (2021). *2021 Population and Housing Census.* Accra: GSS. [https://statsghana.gov.gh](https://statsghana.gov.gh)
 
@@ -194,7 +191,7 @@ If you use this code or methodology in your own work, please cite:
 ## Contact
 
 **Mark Zingbagba**  
-Data Scientist & Lead Quantitative Researcher  
+Data Scientist 
 Ghana Urban Observatory · Expertise France / AFD Group  
 Accra, Ghana
 
