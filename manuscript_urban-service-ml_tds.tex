@@ -1,0 +1,404 @@
+\documentclass[11pt,a4paper]{article}
+
+%% ── Packages ──
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}                    % Clean modern font
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{parskip}                    % Space between paragraphs, no indent
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{amsmath,amssymb}
+\usepackage{listings}                   % Code blocks
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+%% ── Colours ──
+\definecolor{teal}{HTML}{0D8A8A}
+\definecolor{coral}{HTML}{E07A5F}
+\definecolor{navy}{HTML}{1A2744}
+\definecolor{codebg}{HTML}{F5F5F5}
+\definecolor{linkblue}{HTML}{1A73E8}
+
+%% ── Hyperlinks ──
+\hypersetup{
+    colorlinks=true,
+    linkcolor=navy,
+    urlcolor=linkblue,
+    citecolor=teal,
+}
+
+%% ── Code listing style ──
+\lstset{
+    backgroundcolor=\color{codebg},
+    basicstyle=\small\ttfamily,
+    breaklines=true,
+    frame=single,
+    rulecolor=\color{codebg},
+    xleftmargin=1em,
+    xrightmargin=1em,
+    aboveskip=1em,
+    belowskip=1em,
+    language=Python,
+    showstringspaces=false,
+    keywordstyle=\color{teal}\bfseries,
+    commentstyle=\color{gray},
+}
+
+%% ── Section styling ──
+\titleformat{\section}{\Large\bfseries\color{navy}}{}{0em}{}
+\titleformat{\subsection}{\large\bfseries\color{teal}}{}{0em}{}
+\titlespacing*{\section}{0pt}{2em}{0.8em}
+\titlespacing*{\subsection}{0pt}{1.5em}{0.5em}
+
+%% ── Caption styling ──
+\captionsetup{
+    font=small,
+    labelfont={bf,color=navy},
+    textfont=it,
+    skip=8pt,
+}
+
+%% ── Header/Footer ──
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray}From Econometrics to Machine Learning}
+%\fancyhead[R]{\small\color{gray}Ghana Urban Observatory}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+%% ── Spacing ──
+\onehalfspacing
+
+%% ════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+%% ── Title Block ──
+\begin{center}
+    {\LARGE\bfseries\color{navy} From Econometrics to Machine Learning:\\[0.3em]
+    Predicting Urban Service Delivery\\[0.2em]
+    Across Ghana's Districts}
+
+    \vspace{1em}
+
+    {\large\color{teal} How XGBoost, SHAP, and Double/Debiased ML reveal what drives\\
+    access to water, sanitation, and electricity, and why spatial\\
+    segregation is the hidden policy lever.}
+
+    \vspace{1.5em}
+
+    {\large Mark Zingbagba}\\[0.3em]
+    {\normalsize Ghana Urban Observatory $\cdot$ Expertise France / AFD Group}\\[0.3em]
+    {\small\color{gray} \today}
+\end{center}
+
+\vspace{1em}
+\noindent\rule{\textwidth}{0.5pt}
+\vspace{1em}
+
+
+%% ════════════════════════════════════════════════════════════════════════
+%% HOOK
+%% ════════════════════════════════════════════════════════════════════════
+
+A district planning officer in Tamale, northern Ghana, needs to decide where to build the next health clinic. She has census data on 260 districts but limited analytical capacity. What if a model could tell her which district characteristics most strongly predict service delivery, and whether spatial segregation is \textit{causally} reducing access to water, sanitation, and electricity?
+
+I built that model. It achieves $R^2 = 0.81$, beating the standard OLS regression by 8.5 percentage points. More importantly, the causal analysis confirms that segregation reduces service delivery by 3.6 to 7.1 points per standard deviation, a finding with direct implications for how Ghana allocates infrastructure investment across its 260 Metropolitan, Municipal, and District Assemblies (MMDAs). The core relationship is shown in Figure~\ref{fig:cssi_csdi}.
+
+This article walks through the complete pipeline: from data and feature engineering, through a nine-model horse race, to SHAP-based interpretation and causal inference via Double/Debiased Machine Learning. All code is in Python and available on GitHub.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{02_cssi_csdi_relationship.png}
+    \caption{The core relationship: higher spatial segregation (CSSI) predicts lower service delivery (CSDI). Colour encodes urbanisation rate: the most segregated districts are predominantly rural (red/yellow). OLS $\beta = -0.069$.}
+    \label{fig:cssi_csdi}
+\end{figure}
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{The Problem: Seven Services, 260 Districts, One Question}
+%% ════════════════════════════════════════════════════════════════════════
+
+Ghana's 260 MMDAs are each responsible for delivering essential services to their residents. Using data from the 2021 Population and Housing Census and sectoral administrative records, I constructed a \textbf{Composite Service Delivery Index (CSDI)} that aggregates seven domains: water, sanitation, electricity, education, healthcare, financial access, and security. Each domain is normalised to $[0,\, 1]$ and weighted via principal component analysis.
+
+The resulting CSDI ranges from 0.36 (the most underserved district) to 0.73 (the best served), with a national mean of 0.597. But the aggregate hides dramatic variation across domains, as shown in Figure~\ref{fig:domains}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{04_service_domain_profiles.png}
+    \caption{Service delivery is not uniform. Electricity coverage is high and consistent (median $\sim$0.85). Finance and security are low and wildly unequal. Sanitation sits in the middle, the domain where policy intervention could make the greatest difference.}
+    \label{fig:domains}
+\end{figure}
+
+The question that motivates this project: \textbf{can machine learning predict which districts have the weakest service delivery, and can it reveal the causal mechanisms (particularly the role of spatial segregation) that OLS regression may miss?}
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{The Data: 260 Districts, 76 Features}
+%% ════════════════════════════════════════════════════════════════════════
+
+The dataset covers 260 MMDAs (one excluded for missing data) from the 2021 Ghana Population and Housing Census. After feature engineering, I work with 76 predictors spanning six categories:
+
+\begin{itemize}[leftmargin=2em, itemsep=0.3em]
+    \item \textbf{Demographics}: population, urbanisation rate, age structure, dependency ratio
+    \item \textbf{Education}: mean years of schooling, education Gini, share with no education, education gap
+    \item \textbf{Segregation}: Composite Spatial Segregation Index (CSSI) and Composite Spatial Polarisation Index (CSPI), both novel indices constructed from enumeration-area-level census data using dissimilarity, entropy, and isolation measures
+    \item \textbf{Housing}: housing quality index, share in poor housing, housing coefficient of variation
+    \item \textbf{Economy}: occupational skill composition, share in high-skill employment
+    \item \textbf{Geography}: mean elevation, terrain ruggedness index (TRI), elevation variability, region fixed effects
+\end{itemize}
+
+The correlation structure immediately presents both a challenge and an opportunity (Figure~\ref{fig:correlation}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{03_correlation_heatmap.png}
+    \caption{Mean education years and CSSI correlate at $-0.95$. This potential source of multicollinearity makes OLS coefficient interpretation fragile, but ML models handle it gracefully --- and SHAP can disentangle the contributions.}
+    \label{fig:correlation}
+\end{figure}
+
+The CSSI--CSDI correlation of $-0.83$ is striking (Figure~\ref{fig:correlation}): districts with higher spatial segregation have dramatically lower service delivery. But correlation is not causation. Disentangling the causal effect of segregation from the confounding influence of education, urbanisation, and geography is the analytical challenge that motivates the causal inference section below.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{Nine Models Walk Into a Cross-Validation}
+%% ════════════════════════════════════════════════════════════════════════
+
+I compared nine models using 10-fold cross-validation with 5 repeats (standard) and spatial cross-validation grouped by region (to test geographic generalisation).
+
+\subsection{Standard CV Results}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{$R^2$ (mean)} & \textbf{$R^2$ (std)} & \textbf{RMSE} \\
+\midrule
+\textbf{XGBoost} & \textbf{0.815} & \textbf{0.095} & \textbf{0.033} \\
+Elastic Net & 0.814 & 0.095 & 0.033 \\
+LASSO & 0.802 & 0.104 & 0.034 \\
+SVR (RBF) & 0.801 & 0.076 & 0.035 \\
+LightGBM & 0.796 & 0.082 & 0.035 \\
+Random Forest & 0.795 & 0.101 & 0.034 \\
+Ridge & 0.787 & 0.107 & 0.035 \\
+KNN & 0.743 & 0.120 & 0.039 \\
+OLS (Baseline) & 0.730 & 0.153 & 0.039 \\
+\bottomrule
+\end{tabular}
+\caption{Standard 10-fold CV $\times$ 5 repeats. XGBoost leads, but Elastic Net is within one standard deviation.}
+\label{tab:standard_cv}
+\end{table}
+
+XGBoost wins, but the margins are thin at the top. Elastic Net is within one standard deviation (Table~\ref{tab:standard_cv}). The more interesting story is what happens under \textbf{spatial cross-validation}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{05_model_comparison.png}
+    \caption{Left: Standard 10-fold CV $\times$ 5 repeats. Right: Spatial CV grouped by region --- testing whether models generalise to entirely unseen regions. The ranking reshuffles dramatically.}
+    \label{fig:model_comparison}
+\end{figure}
+
+Under spatial CV (where entire regions are held out as test folds), \textbf{Random Forest leads} ($R^2 = 0.645$), followed by XGBoost (0.630) and LASSO (0.611) (Figure~\ref{fig:model_comparison}, right panel). OLS collapses to $R^2 = 0.308$, implying that it cannot generalise to unseen regions at all.
+
+This is one of the most important findings: \textbf{standard CV overstates every model's performance by approximately 0.15--0.20 $R^2$ points} because neighbouring districts leak spatial structure into train and test folds. Spatial CV reveals that ML's generalisation advantage over OLS is not just modest, it is massive. OLS generalises at $R^2 = 0.31$; Random Forest at $R^2 = 0.65$. That is the difference between a model that is useless outside its training region and one that can inform policy in new districts.
+
+
+\subsection{Progressive Specifications: Mirroring the Econometrics}
+
+To bridge the ML and econometrics traditions, I ran a progressive specification analysis by adding controls in stages exactly as an applied economics paper would, but running OLS, Ridge, Random Forest, and XGBoost at each stage.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{08_progressive_specifications.png}
+    \caption{Progressive specifications mirroring the paper's M1$\to$M5. XGBoost's advantage is smallest in the bivariate model (M1) and largest with full controls including region fixed effects (M4--M5). ML's edge comes from capturing nonlinear interactions, not from overfitting noise.}
+    \label{fig:progressive}
+\end{figure}
+
+The pattern is clear (Figure~\ref{fig:progressive}): XGBoost ($R^2 = 0.828$ at M5) consistently outperforms OLS (0.807) and Ridge (0.809), while Random Forest trails at 0.759. The gap between OLS and XGBoost is widest when region fixed effects and geography controls are included (M4 and M5). This tells us that ML's advantage is not about brute-force flexibility; it is about capturing nonlinear interactions between geography, demography, and segregation that linear models miss even with region dummies.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{What Matters Most? SHAP Explains}
+%% ════════════════════════════════════════════════════════════════════════
+
+Model performance is one thing. \textbf{Understanding} is another. I used SHAP (SHapley Additive exPlanations) to decompose every XGBoost prediction into feature contributions (Figure~\ref{fig:shap_summary}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{06_shap_summary.png}
+    \caption{SHAP feature importance for XGBoost predicting CSDI. Each dot is one district. Position on x-axis shows the feature's push on the prediction; colour shows the feature value. Mean education (top) dominates: high values (red) push CSDI up, low values (blue) push it down.}
+    \label{fig:shap_summary}
+\end{figure}
+
+The top five predictors, ranked by mean absolute SHAP value:
+
+\begin{enumerate}[leftmargin=2em, itemsep=0.3em]
+    \item \textbf{Mean education years} ($|\text{SHAP}| = 0.022$) is the single most important predictor: districts where adults have more years of schooling deliver better services across all seven domains. The relationship is monotonically positive.
+    \item \textbf{Education Gini} (0.010):inequality within the education distribution matters beyond the mean. Districts with the same average education but higher inequality deliver worse services.
+    \item \textbf{\% under 15} (0.006): demographic composition. Districts with younger populations (higher dependency ratios) have lower CSDI.
+    \item \textbf{Spatial polarisation index, CSPI} (0.006). This novel segregation measure ranks 4th. Segregation matters, but less than education. 
+%\textit{Note: regenerate this figure with \texttt{feature\_names} passed to SHAP to display named features instead of generic indices.}
+    \item \textbf{Education gap} (0.005):the distance between the most and least educated groups within a district.
+\end{enumerate}
+
+The SHAP dependence plot for the segregation index (Figure~\ref{fig:shap_dependence}) reveals the most interesting nonlinear pattern in the data.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{07_shap_cssi_dependence.png}
+    \caption{How segregation affects the CSDI prediction. Left side (low segregation): positive SHAP values, concentrated among urban districts (red). Right side (high segregation): negative SHAP values, concentrated among less urban districts (blue). The effect is nonlinear and moderated by urbanisation, precisely the interaction that OLS misses without explicit specification.}
+    \label{fig:shap_dependence}
+\end{figure}
+
+Two insights emerge from this figure. First, the segregation--service delivery relationship is \textbf{nonlinear}: moving from low to moderate segregation has a small effect, but moving from moderate to high segregation has a large negative effect. Second, the effect is \textbf{moderated by urbanisation}: highly urban districts (red dots) maintain positive SHAP values even at moderate segregation levels, while less urban districts (blue) suffer large negative effects. This is a complex interaction that XGBoost captures automatically but that OLS would miss without an explicitly specified interaction term, and the analyst would need to know to include it in advance.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{Is It Causal? Double/Debiased Machine Learning}
+%% ════════════════════════════════════════════════════════════════════════
+
+Most machine learning articles stop at prediction and interpretation. This one goes further.
+The negative correlation between segregation and service delivery could reflect: \textbf{reverse causality} (people sort into districts based on service availability), \textbf{omitted variables} (both segregation and poor services stem from weak governance or geographic isolation), or \textbf{genuine causation} (segregation disrupts collective action, raises infrastructure costs, and fragments political demand for services).
+
+To isolate the causal component, I applied \textbf{Double/Debiased Machine Learning} (DML, Chernozhukov et al., 2018). DML uses a three-step procedure:
+
+\begin{enumerate}[leftmargin=2em, itemsep=0.3em]
+    \item \textbf{Residualise the outcome}: Use ML (Random Forest) to predict CSDI from all controls. Compute residuals.
+    \item \textbf{Residualise the treatment}: Use ML to predict CSSI from the same controls. Compute residuals.
+    \item \textbf{Estimate the causal effect}: Regress outcome residuals on treatment residuals. The coefficient is the causal estimate, purged of (potentially nonlinear) confounding.
+\end{enumerate}
+
+Cross-fitting with 5 folds prevents overfitting bias.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{09_dml_comparison_fixed.png}
+    \caption{Causal effect of spatial segregation on service delivery. All three estimates are negative and highly significant. OLS: $\beta = -0.071$. DML-Lasso: $\beta = -0.063$. DML-RF: $\beta = -0.036$. The RF-based DML is the most conservative, but even at $-0.036$, a one-standard-deviation increase in segregation reduces CSDI by 3.6 percentage points.}
+    \label{fig:dml}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & $\hat{\beta}$ & \textbf{95\% CI} & \textbf{$p$-value} \\
+\midrule
+OLS (paper estimate) & $-0.071$ & $[-0.081,\, -0.060]$ & $< 0.001$ \\
+DML (Lasso 1st stage) & $-0.063$ & $[-0.089,\, -0.038]$ & $< 0.001$ \\
+DML (RF 1st stage) & $-0.036$ & $[-0.055,\, -0.016]$ & $< 0.001$ \\
+\bottomrule
+\end{tabular}
+\caption{Causal estimates of segregation's effect on service delivery. All negative and highly significant.}
+\label{tab:dml}
+\end{table}
+
+All three estimates are negative and highly significant (Figure~\ref{fig:dml}; Table~\ref{tab:dml}). The DML-RF estimate ($-0.036$) is the most conservative because the flexible Random Forest first stage absorbs more confounding variation. But even at this lower bound, a one-standard-deviation increase in segregation reduces composite service delivery by 3.6 points, approximately 4.3\% of the cross-district standard deviation in CSDI.
+
+The convergence of all three approaches to the same qualitative conclusion that segregation causally reduces service delivery is reassuring. The quantitative range ($-0.036$ to $-0.071$) provides honest bounds on the magnitude.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{Three Types of District}
+%% ════════════════════════════════════════════════════════════════════════
+
+The final analysis uses K-means clustering to identify district typologies based on segregation, service delivery, urbanisation, education, and ethnic fractionalization. Three typologies emerge (Figure~\ref{fig:clusters}):
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{10_cluster_analysis.png}
+    \caption{Left: 260 districts projected onto the first two principal components, coloured by cluster. Right: Mean service delivery by domain for each cluster. Cluster 2 (coral) is dramatically underserved across every domain.}
+    \label{fig:clusters}
+\end{figure}
+
+\textbf{Cluster 1: Mixed, moderately served} (n = 152). The majority of Ghanaian districts. Moderate urbanisation (41\%), moderate education (7.3 years), CSDI of 0.632. These districts are the ``middle ground'', not in crisis, but with room for targeted improvement, especially in finance and security.
+
+\textbf{Cluster 2: High segregation, severely underserved} (n = 62). Predominantly northern and rural districts with the lowest CSDI (0.472), lowest urbanisation (23.2\%), and lowest education (4.4 years). These are the districts where segregation's negative effect is most acute. Every service domain is below national average, with sanitation and finance showing the most extreme deficits.
+
+\textbf{Cluster 3: Urban cores, well served} (n = 46). Metropolitan and highly urbanised districts with CSDI of 0.648, urbanisation of 95\%, and education of 9.4 years. High ethnic fractionalization (0.59) but low segregation. These districts demonstrate that diversity and good service delivery can coexist when segregation is low.
+
+Each typology implies a different policy response. Cluster 2 needs targeted infrastructure investment. Cluster 1 needs efficiency gains. Cluster 3 needs densification-supporting infrastructure to maintain service quality as population grows.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{What Did ML Add That Econometrics Couldn't?}
+%% ════════════════════════════════════════════════════════════════════════
+
+Let me be honest about what ML contributed and what it did not.
+
+\subsection{Where ML added genuine value}
+
+\begin{enumerate}[leftmargin=2em, itemsep=0.5em]
+    \item \textbf{Nonlinear interactions revealed.} The SHAP dependence plot (Figure~\ref{fig:shap_dependence}) showed that segregation's effect on service delivery is moderated by urbanisation, a complex interaction that XGBoost captured automatically but that I would not have known to specify in OLS. This is the interpretability payoff of ML: not black-box prediction, but discovery of patterns that inform better econometric specifications.
+
+    \item \textbf{Spatial generalisation assessed.} Spatial CV (Figure~\ref{fig:model_comparison}, right panel) revealed that OLS generalises poorly across regions ($R^2 = 0.31$) while Random Forest maintains reasonable accuracy ($R^2 = 0.65$). For a tool meant to inform policy across all 260 districts, this generalisation gap matters enormously.
+
+    \item \textbf{Causal robustness check.} DML uses ML as a first-stage estimator to flexibly absorb confounders, providing a robustness check on the OLS causal estimate (Table~\ref{tab:dml}). The fact that the DML-RF estimate ($-0.036$) is smaller than OLS ($-0.071$) suggests that some of the OLS effect is confounding, a useful information for the companion academic paper.
+\end{enumerate}
+
+\subsection{Where ML's advantage was modest}
+
+The progressive specification analysis (Figure~\ref{fig:progressive}) showed that OLS with proper controls and region fixed effects reaches $R^2 = 0.807$, only 0.021 points below XGBoost's 0.828. For prediction alone, the marginal value of ML is modest. The real value is in interpretation and causal inference.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{Reproducing This Analysis}
+%% ════════════════════════════════════════════════════════════════════════
+
+The full pipeline is in Python, using scikit-learn, XGBoost, SHAP, and the DoubleML library. The core analysis runs in under 10 minutes on a standard laptop. Key dependencies:
+
+\begin{lstlisting}
+# Core ML
+scikit-learn >= 1.4
+xgboost >= 2.0
+lightgbm >= 4.0
+shap >= 0.44
+
+# Causal inference
+econml >= 0.15      # Microsoft's Double ML implementation
+
+# Data
+pandas >= 2.1
+numpy >= 1.26
+geopandas >= 0.14   # For spatial operations
+\end{lstlisting}
+
+The data is from Ghana's 2021 Population and Housing Census, publicly available from the Ghana Statistical Service. District boundary shapefiles are from the GSS 2020 demarcation.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+%% ════════════════════════════════════════════════════════════════════════
+
+This analysis demonstrated that machine learning and econometrics are complementary tools, not competing paradigms. XGBoost predicts service delivery approximately 8.5 percentage points better than OLS, but the real value is not the prediction itself. It is the SHAP-based discovery that segregation's effect is nonlinear and urbanisation-moderated, the spatial CV result showing that OLS cannot generalise across regions, and the DML estimate providing causal bounds that are robust to functional form misspecification.
+
+For Ghana's 260 MMDAs, the practical implication is clear: the 62 districts in Cluster 2 (high segregation, low services, predominantly in the north) should receive priority investment in sanitation, finance, and healthcare infrastructure. Satellite-based monitoring of urban expansion can identify which of these districts are growing fastest and most urgently need new service infrastructure.
+
+The methodology is transferable to any country with district-level census data and service delivery indicators. The code is open-source. I welcome collaborations.
+
+
+%% ════════════════════════════════════════════════════════════════════════
+%% AUTHOR BIO
+%% ════════════════════════════════════════════════════════════════════════
+
+\vspace{2em}
+\noindent\rule{\textwidth}{0.5pt}
+\vspace{0.5em}
+
+\noindent\textit{Mark Zingbagba is a Data Architect and Data Scientist at the Ghana Urban Observatory (Expertise France / AFD Group), working on urban development analytics across Ghana's 261 districts. His research focuses on the intersection of spatial economics, machine learning, and service delivery in sub-Saharan Africa.}
+
+\vspace{0.5em}
+\noindent\textit{\href{https://github.com/MarkZingbagba/urban-service-ml-ghana}{GitHub Repository}}
+
+\vspace{1em}
+\noindent\textbf{Tags:} \texttt{machine-learning} $\cdot$ \texttt{data-science} $\cdot$ \texttt{urban-development} $\cdot$ \texttt{causal-inference} $\cdot$ \texttt{python} $\cdot$ \texttt{shap} $\cdot$ \texttt{xgboost}
+
+\end{document}
